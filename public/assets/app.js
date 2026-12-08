@@ -1,0 +1,52 @@
+import { records, retrievalOrder, researchSources, selectPatients, initialWorkflow, transition, stages, workflowInfo, evaluateRelease, capacityValue } from './models.js';
+
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let motionPaused=matchMedia('(prefers-reduced-motion: reduce)').matches;
+try{const saved=localStorage.getItem('augustya-motion');if(saved!==null)motionPaused=saved==='off'||motionPaused;}catch{}
+function setMotion(paused){motionPaused=paused;document.body.classList.toggle('motion-off',paused);$$('.motion-toggle').forEach(b=>{b.textContent=`Motion: ${paused?'off':'on'}`;b.setAttribute('aria-pressed',String(paused));});window.dispatchEvent(new CustomEvent('portfolio-motion',{detail:{paused}}));}
+setMotion(motionPaused);
+$$('.motion-toggle').forEach(b=>b.addEventListener('click',()=>{setMotion(!motionPaused);try{localStorage.setItem('augustya-motion',motionPaused?'off':'on');}catch{}}));
+matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change',event=>{if(event.matches)setMotion(true);});
+
+const menu=$('.menu-toggle'),nav=$('#main-nav');
+function closeMenu(){nav?.classList.remove('open');menu?.setAttribute('aria-expanded','false');menu?.setAttribute('aria-label','Open navigation');}
+menu?.addEventListener('click',()=>{const open=menu.getAttribute('aria-expanded')!=='true';nav.classList.toggle('open',open);menu.setAttribute('aria-expanded',String(open));menu.setAttribute('aria-label',open?'Close navigation':'Open navigation');});
+nav?.querySelectorAll('a').forEach(a=>a.addEventListener('click',closeMenu));
+document.addEventListener('keydown',event=>{if(event.key==='Escape'&&menu?.getAttribute('aria-expanded')==='true'){closeMenu();menu.focus();}});
+document.addEventListener('click',event=>{if(!event.target.closest('.site-header'))closeMenu();});
+matchMedia('(min-width: 601px)').addEventListener?.('change',event=>{if(event.matches)closeMenu();});
+
+let toastTimer;
+function notify(message){const toast=$('.toast');if(!toast)return;clearTimeout(toastTimer);toast.textContent=message;toast.classList.add('visible');toastTimer=setTimeout(()=>toast.classList.remove('visible'),3500);}
+$$('.copy-email').forEach(button=>button.addEventListener('click',async()=>{try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(button.dataset.email);}else{const field=document.createElement('textarea');field.value=button.dataset.email;field.style.position='fixed';field.style.opacity='0';document.body.append(field);field.select();const copied=document.execCommand('copy');field.remove();button.focus();if(!copied)throw new Error('copy failed');}notify('Email address copied.');}catch{notify('Please select and copy the email address above.');}}));
+
+$$('[data-filter]').forEach(button=>button.addEventListener('click',()=>{const filter=button.dataset.filter;$$('[data-filter]').forEach(b=>{const selected=b===button;b.classList.toggle('active',selected);b.setAttribute('aria-pressed',String(selected));});let count=0;$$('.project-card').forEach(card=>{const show=filter==='all'||card.dataset.category===filter;card.hidden=!show;if(show){count++;card.classList.add('is-visible');}});$('#filter-status').textContent=`Showing ${count} ${count===1?'project':'projects'}${filter==='all'?'':` in ${filter}`}.`;}));
+$$('[data-skill]').forEach(button=>button.addEventListener('click',()=>{$$('[data-skill]').forEach(b=>{const selected=b===button;b.classList.toggle('active',selected);b.setAttribute('aria-pressed',String(selected));$('#skill-'+b.dataset.skill).hidden=!selected;});}));
+
+// Progressive enhancement: all content remains visible without JavaScript or IO.
+if('IntersectionObserver' in window){const observer=new IntersectionObserver(entries=>{entries.forEach(entry=>{if(entry.isIntersecting){entry.target.classList.add('is-visible');observer.unobserve(entry.target);}});},{threshold:.06});$$('.project-card, .principle, .portrait-block, .build-grid > div, .outcome-grid > div').forEach(el=>{el.classList.add('reveal-item');observer.observe(el);});document.body.classList.add('reveal-ready');}
+
+function renderRecord(index){const r=records[index];$('#assertion-title').textContent=r.title;$('#assertion-copy').textContent=r.copy;$('#source-quote').textContent=r.quote;$('#assertion-fields').innerHTML=[['Event time',r.event],['Document time',r.documented],['Status',r.status],['Relationship',r.relation],['Source reference',r.source]].map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('');$$('[data-record]').forEach(b=>{const selected=Number(b.dataset.record)===index;b.classList.toggle('active',selected);b.setAttribute('aria-pressed',String(selected));});}
+if($('[data-record]')){renderRecord(0);$$('[data-record]').forEach(b=>b.addEventListener('click',()=>renderRecord(Number(b.dataset.record))));}
+
+function renderRetrieval(method){$('#retrieval-results').innerHTML=retrievalOrder(method).map((s,i)=>`<div class="retrieval-row"><span class="rank">${i+1}</span><div><h4>${esc(s.title)}</h4><p><span class="match-badge">${esc(s.match)}</span>${esc(s.note)}</p></div><button class="source-button" type="button" data-source="${s.id}" aria-controls="source-panel" aria-expanded="false">Inspect source</button></div>`).join('');$('#source-panel').hidden=true;$$('[data-source]').forEach(button=>button.addEventListener('click',()=>{const source=researchSources.find(s=>s.id===button.dataset.source);const panel=$('#source-panel');const wasOpen=button.getAttribute('aria-expanded')==='true';$$('[data-source]').forEach(b=>b.setAttribute('aria-expanded','false'));button.setAttribute('aria-expanded',String(!wasOpen));panel.hidden=wasOpen;if(!wasOpen)panel.innerHTML=`<h4>${esc(source.title)}</h4><p>${esc(source.text)}</p>`;}));$$('[data-retrieval]').forEach(b=>{const selected=b.dataset.retrieval===method;b.classList.toggle('active',selected);b.setAttribute('aria-pressed',String(selected));});}
+if($('[data-retrieval]')){renderRetrieval('keyword');$$('[data-retrieval]').forEach(b=>b.addEventListener('click',()=>renderRetrieval(b.dataset.retrieval)));}
+
+function renderQueue(){const value=Number($('#capacity').value);$('#capacity-value').textContent=`${value} of 12`;$('#queue-count').textContent=`${value} ${value===1?'case':'cases'}`;$('#patient-queue').innerHTML=selectPatients(value).map(p=>`<div class="patient-case ${p.selected?'selected':''}"><span>${p.id}</span><strong>${Math.round(p.risk*100)}%</strong><small>${p.selected?'In review queue':'Outside capacity'}</small></div>`).join('');}
+if($('#capacity')){renderQueue();$('#capacity').addEventListener('input',renderQueue);}
+
+let workflow=initialWorkflow();
+function renderWorkflow(){const [title,description]=workflowInfo[workflow.stage];$('#workflow-track').innerHTML=stages.map((s,i)=>`<span class="workflow-stage ${i===workflow.stage?'current':i<workflow.stage?'complete':''}" ${i===workflow.stage?'aria-current="step"':''}>${s}</span>`).join('');$('#workflow-kicker').textContent=workflow.ambiguous?'RECOVERY NEEDED':`STAGE ${workflow.stage+1} OF ${stages.length}`;$('#workflow-title').textContent=workflow.ambiguous?'The response timed out. Did the write succeed?':title;$('#workflow-description').textContent=workflow.ambiguous?'The synthetic service accepted the update, but its response was lost. Reconcile the stable write key to avoid creating a duplicate.':description;$('#workflow-next').hidden=workflow.stage===4||workflow.stage===6;$('#workflow-next').textContent=workflow.ambiguous?'Reconcile external state':workflow.stage===0?'Begin walkthrough':workflow.stage===5?'Record approved update':'Continue';$('#workflow-approve').hidden=workflow.stage!==4;$('#workflow-fail').hidden=workflow.stage!==5||workflow.ambiguous;$('#workflow-log').innerHTML=workflow.log.map(l=>`<li>${esc(l)}</li>`).join('');}
+if($('#workflow-track')){renderWorkflow();[['workflow-next','next'],['workflow-approve','approve'],['workflow-fail','fail'],['workflow-reset','reset']].forEach(([id,action])=>$('#'+id).addEventListener('click',()=>{const wasFocused=document.activeElement.id;workflow=transition(workflow,action);renderWorkflow();if(document.getElementById(wasFocused)?.hidden){const target=workflow.stage===4?$('#workflow-approve'):workflow.stage===6?$('#workflow-reset'):$('#workflow-next');target.focus();}}));}
+
+let candidate='stable';
+function renderRelease(run=false){const result=evaluateRelease(candidate);$('#release-results').innerHTML=result.checks.map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(c.threshold)}</td><td>${esc(c.value)}</td><td class="${run?(c.pass?'check-pass':'check-fail'):''}">${run?(c.pass?'Pass':'Fail'):'Not run'}</td></tr>`).join('');const verdict=$('#release-verdict');verdict.className=`release-verdict ${run?(result.pass?'pass':'fail'):''}`;verdict.textContent=run?(result.pass?'Release gate passed. All synthetic checks satisfy their thresholds.':'Release blocked. Evidence recall, claim support, and latency need investigation.'):'Choose a candidate and run the checks.';}
+if($('#release-results')){renderRelease();$$('[data-candidate]').forEach(b=>b.addEventListener('click',()=>{candidate=b.dataset.candidate;$$('[data-candidate]').forEach(other=>{other.classList.toggle('active',other===b);other.setAttribute('aria-pressed',String(other===b));});renderRelease();}));$('#run-evaluation').addEventListener('click',()=>renderRelease(true));}
+
+const calc=$('.capacity-calculator');
+if(calc){const range=$('#saved-minutes');const initial=Number(range.value);const format=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0}).format(n);range.addEventListener('input',()=>{const values=Object.fromEntries(Object.entries(calc.dataset).map(([k,v])=>[k,Number(v)]));const minutes=Number(range.value);const result=capacityValue({...values,minutes});$('#minutes-output').textContent=String(minutes);$('#gross-value').textContent=format(result.gross);$('#net-value').textContent=format(result.net);$('#scenario-label').textContent=minutes===initial?'Reported assumptions':'Exploratory scenario · not a reported outcome';});}
+$('#print-resume')?.addEventListener('click',()=>window.print());
+
+// Load the decorative renderer only on the homepage; core content has no GPU dependency.
+if($('#hero-canvas'))import('./orb.js').then(({initOrb})=>initOrb($('#hero-canvas'),motionPaused)).catch(()=>{});

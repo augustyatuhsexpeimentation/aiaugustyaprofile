@@ -1,0 +1,16 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { build, root } from '../scripts/build.mjs';
+import { projects, profile } from '../src/content.mjs';
+import { safeUrl, esc } from '../src/templates.mjs';
+await build();
+const dist=path.join(root,'dist');
+const files=['index.html','resume/index.html','404.html',...projects.map(p=>`projects/${p.slug}/index.html`)];
+test('every page has one h1, accessible main, unique title, and valid local files',async()=>{const titles=new Set();for(const file of files){const html=await fs.readFile(path.join(dist,file),'utf8');assert.equal((html.match(/<h1[ >]/g)||[]).length,1,file);assert.match(html,/<main id="main">/);assert.match(html,/<html lang="en">/);assert.match(html,/name="viewport"/);const title=html.match(/<title>(.*?)<\/title>/)[1];assert(!titles.has(title));titles.add(title);for(const match of html.matchAll(/(?:href|src)="(\/[^"#]*)(?:#[^"]*)?"/g)){let target=match[1];if(target.endsWith('/'))target+='index.html';await fs.access(path.join(dist,target));}}});
+test('contact links are exact and missing GitHub is not rendered',async()=>{const html=await fs.readFile(path.join(dist,'index.html'),'utf8');assert(html.includes('mailto:'+profile.email));assert(html.includes(profile.linkedin));if(!profile.github)assert(!html.includes('>GitHub</a>'));assert(!html.includes('href="#"'));});
+test('every case study preserves synthetic demo and attribution disclosures',async()=>{for(const p of projects){const html=await fs.readFile(path.join(dist,'projects',p.slug,'index.html'),'utf8');assert.match(html,/synthetic example/);assert.match(html,/Client name undisclosed/);assert.match(html,/Scope & limitations/);assert.match(html,/not personally generated revenue/);}});
+test('no fabricated article previews appear before links are supplied',async()=>{const html=await fs.readFile(path.join(dist,'index.html'),'utf8');assert.match(html,/Notes are taking shape/);assert(!html.includes('class="article-card"'));});
+test('template escaping and link validation reject unsafe inputs',()=>{assert.equal(safeUrl('javascript:alert(1)'),'');assert.equal(safeUrl('//bad.example'),'');assert.equal(esc('<script>'), '&lt;script&gt;');assert.equal(safeUrl('https://example.com/article'),'https://example.com/article');});
+test('downloadable resume is a nonempty PDF',async()=>{const pdf=await fs.readFile(path.join(dist,'assets/augustya-resume.pdf'));assert(pdf.subarray(0,5).toString()==='%PDF-');assert(pdf.length>3000);});

@@ -1,0 +1,16 @@
+{
+  "name": "augustya-portfolio",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Augustya's interactive applied AI engineering portfolio",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "node scripts/dev.mjs",
+    "preview": "node scripts/dev.mjs --production",
+    "test": "node --test tests/*.test.mjs",
+    "resume": "node scripts/resume.mjs",
+    "test:browser": "node tests/browser.mjs"
+  },
+  "engines": { "node": ">=20" }
+}
